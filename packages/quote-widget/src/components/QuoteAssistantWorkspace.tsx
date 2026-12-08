@@ -605,9 +605,24 @@ export function QuoteAssistantWorkspace({
       }`}
     >
       {/* Header */}
-      <div className="bg-[#0B2E4F] px-4 py-4 text-white sm:px-6">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
-          <div>
+      <div className="relative bg-[#0B2E4F] px-4 py-4 text-white sm:px-6">
+        {embeddedInModal && onCloseModal && (
+          <button
+            type="button"
+            onClick={onCloseModal}
+            aria-label={t.closeLabel}
+            className="absolute right-3 top-3 rounded-lg p-1.5 text-white/80 transition hover:bg-white/10 hover:text-white sm:right-5 sm:top-4 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+
+        <div
+          className={`mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 ${
+            embeddedInModal && onCloseModal ? "pr-9 sm:pr-10" : ""
+          }`}
+        >
+          <div className="min-w-0">
             <Badge variant="orange" className="px-2.5 py-0.5 text-[11px]">
               <Sparkles className="h-3 w-3" />
               {t.badge}
@@ -660,17 +675,6 @@ export function QuoteAssistantWorkspace({
                 </button>
               ))}
             </div>
-
-            {embeddedInModal && onCloseModal && (
-              <button
-                type="button"
-                onClick={onCloseModal}
-                aria-label={t.closeLabel}
-                className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            )}
           </div>
         </div>
       </div>
