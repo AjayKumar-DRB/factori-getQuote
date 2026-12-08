@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: factori-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: factori
+      POSTGRES_PASSWORD: factori_dev_password
+      POSTGRES_DB: factori_quotes
+    ports:
+      - "5433:5432"
+    volumes:
+      - factori_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U factori -d factori_quotes"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  factori_pg_data:

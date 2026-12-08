@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@source "../../../../packages/quote-widget/src/**/*.{ts,tsx}";
+
+:root {
+  --font-display: "Bricolage Grotesque", "Figtree", sans-serif;
+  --font-sans: "Figtree", -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #12263a;
+  background-color: #ffffff;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}

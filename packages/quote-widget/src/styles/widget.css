@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme {
+  --color-factori-navy: #0b2e4f;
+  --color-factori-navy-deep: #002b5c;
+  --color-factori-orange: #ff5e14;
+  --color-factori-orange-hover: #e24e0b;
+  --color-factori-gold: #c9a227;
+  --color-factori-surface: #f5f7fa;
+  --color-factori-ink: #12263a;
+}
