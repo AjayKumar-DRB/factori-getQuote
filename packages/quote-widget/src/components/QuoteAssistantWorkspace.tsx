@@ -678,53 +678,61 @@ export function QuoteAssistantWorkspace({
       {/* Single-View Conversation Stream */}
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-[#FAFBFC] px-4 py-6 sm:px-6">
         <div className="mx-auto flex max-w-3xl flex-col space-y-4">
-          {messages.map((msg, idx) => {
-            const isUser = msg.role === "user";
-            const isLatest = idx === messages.length - 1;
-            return (
-              <div
-                key={msg.id}
-                ref={isLatest ? latestMessageRef : undefined}
-                className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
-              >
+          {(() => {
+            const latestQuoteMsgId = [...messages].reverse().find((m) => Boolean(m.quote))?.id;
+            return messages.map((msg, idx) => {
+              const isUser = msg.role === "user";
+              const isLatest = idx === messages.length - 1;
+              return (
                 <div
-                  className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
-                    isUser
-                      ? "rounded-br-sm bg-[#0B2E4F] text-white"
-                      : "rounded-bl-sm border border-[#E3E8EF] bg-white text-[#12263A] shadow-xs"
-                  }`}
+                  key={msg.id}
+                  ref={isLatest ? latestMessageRef : undefined}
+                  className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
                 >
-                  {isUser && msg.modality === "voice" && (
-                    <div className="mb-1 inline-flex items-center gap-1 rounded bg-white/15 px-1.5 py-0.5 text-[10px] text-[#E3C860]">
-                      <Mic className="h-2.5 w-2.5" />
-                      {t.modeVoice}
+                  <div
+                    className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
+                      isUser
+                        ? "rounded-br-sm bg-[#0B2E4F] text-white"
+                        : "rounded-bl-sm border border-[#E3E8EF] bg-white text-[#12263A] shadow-xs"
+                    }`}
+                  >
+                    {isUser && msg.modality === "voice" && (
+                      <div className="mb-1 inline-flex items-center gap-1 rounded bg-white/15 px-1.5 py-0.5 text-[10px] text-[#E3C860]">
+                        <Mic className="h-2.5 w-2.5" />
+                        {t.modeVoice}
+                      </div>
+                    )}
+
+                    <FormattedChatText content={msg.content} inverted={isUser} />
+                    {msg.quickControl && renderQuickControl(msg.quickControl, isLatest)}
+                  </div>
+
+                  {/* Minimal Inline Estimate Summary + CTA Buttons (render active latest estimate; mark superseded ones) */}
+                  {msg.quote && msg.id === latestQuoteMsgId && (
+                    <div className="w-full max-w-[96%] sm:max-w-[90%]">
+                      <QuotationResultScreen
+                        quote={msg.quote}
+                        draft={draft}
+                        language={language}
+                        generatedAt={generatedAt}
+                        representativeRequested={representativeRequested}
+                        representativeMessage={representativeMessage}
+                        actionLoading={actionLoading}
+                        onConnectRepresentative={() => void handleConnectRepresentative()}
+                        onEditRequirements={handleEditRequirements}
+                        onStartNewQuote={handleStartNewQuote}
+                      />
                     </div>
                   )}
-
-                  <FormattedChatText content={msg.content} inverted={isUser} />
-                  {msg.quickControl && renderQuickControl(msg.quickControl, isLatest)}
+                  {msg.quote && msg.id !== latestQuoteMsgId && (
+                    <div className="mt-1.5 rounded-md border border-[#E3E8EF] bg-[#F5F7FA] px-2.5 py-1 text-[11px] text-[#5A6B7E]">
+                      {msg.quote.quoteRef} • Updated below
+                    </div>
+                  )}
                 </div>
-
-                {/* Minimal Inline Estimate Summary + CTA Buttons */}
-                {msg.quote && (
-                  <div className="w-full max-w-[96%] sm:max-w-[90%]">
-                    <QuotationResultScreen
-                      quote={msg.quote}
-                      draft={draft}
-                      language={language}
-                      generatedAt={generatedAt}
-                      representativeRequested={representativeRequested}
-                      representativeMessage={representativeMessage}
-                      actionLoading={actionLoading}
-                      onConnectRepresentative={() => void handleConnectRepresentative()}
-                      onEditRequirements={handleEditRequirements}
-                      onStartNewQuote={handleStartNewQuote}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+              );
+            });
+          })()}
 
           {/* Starter Prompts on Empty Conversation */}
           {isFreshConversation && !loading && (

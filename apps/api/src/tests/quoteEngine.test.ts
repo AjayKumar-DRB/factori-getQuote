@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computeMissingFields, runGatheringTurn } from "../agents/gatheringAgent.js";
+import {
+  computeMissingFields,
+  extractFieldsHeuristically,
+  runGatheringTurn,
+} from "../agents/gatheringAgent.js";
 import { presentQuoteAsCmo } from "../agents/cmoPresenter.js";
 import { generateQuoteFromDraft } from "../services/quoteEngine.js";
 import { buildFactoriSearchUrl, cleanSearchQuery } from "../services/crawlerService.js";
@@ -522,5 +526,45 @@ describe("Factori AI Quotation Assistant — All 7 Required Scenarios", () => {
       history: [],
     });
     expect(falseIntroTurn.updatedDraft.name).toBeUndefined();
+  });
+
+  it("Post-quote Edit Requirements updates quantity/location/product without explicit 'change' keyword", async () => {
+    const existingDraft = baseDraft({
+      name: "Ajay",
+      email: "ajay@factori.com",
+      phone: "7904880709",
+      category: "T Shirts",
+      product: "cotton T-shirt",
+      purposeOfProcurement: "Corporate",
+      quantity: 500,
+      deliveryTimeline: "20 Days",
+      state: "Karnataka",
+      city: "Bengaluru",
+    });
+
+    const { patch: qtyPatch } = extractFieldsHeuristically(
+      "i want 1000 products",
+      existingDraft,
+      undefined,
+      { allowUnlabelledName: false, forceEditMode: true },
+    );
+    expect(qtyPatch.quantity).toBe(1000);
+    expect(qtyPatch.product).toBeUndefined();
+    expect(qtyPatch.name).toBeUndefined();
+
+    const updatedQuote = await generateQuoteFromDraft({ ...existingDraft, ...qtyPatch });
+    expect(updatedQuote.quote.quantity).toBe(1000);
+    expect(updatedQuote.quote.unitPriceInr).toBe(168);
+
+    const { patch: locPatch } = extractFieldsHeuristically(
+      "deliver to Mumbai",
+      existingDraft,
+      undefined,
+      { allowUnlabelledName: false, forceEditMode: true },
+    );
+    expect(locPatch.city).toBe("Mumbai");
+    expect(locPatch.state).toBe("Maharashtra");
+    expect(locPatch.product).toBeUndefined();
+    expect(locPatch.name).toBeUndefined();
   });
 });

@@ -465,7 +465,7 @@ export function extractFieldsHeuristically(
   message: string,
   currentDraft: QuoteDraft,
   draftPatch?: Partial<QuoteDraft>,
-  options?: { allowUnlabelledName?: boolean },
+  options?: { allowUnlabelledName?: boolean; forceEditMode?: boolean },
 ): {
   patch: Partial<QuoteDraft>;
   isCorrection: boolean;
@@ -476,9 +476,9 @@ export function extractFieldsHeuristically(
   const patch: Partial<QuoteDraft> = {};
   let invalidQuantity: number | undefined;
   const lower = message.toLowerCase();
-  const isCorrection = /\b(change|update|correct|actually|instead|make\s+it|replace|switch|not\s+\d+)\b/i.test(
-    lower,
-  );
+  const isCorrection =
+    Boolean(options?.forceEditMode) ||
+    /\b(change|update|correct|actually|instead|make\s+it|replace|switch|not\s+\d+)\b/i.test(lower);
 
   // Language detection (explicit switch command or script)
   const explicitLanguage = detectLanguageSwitchRequest(message);
@@ -533,7 +533,7 @@ export function extractFieldsHeuristically(
     );
 
     const qtyMatch = qtySource.match(
-      /\b(\d{1,6})\s*(?:pcs|pieces|units|nos|qty|t-?shirts?|cotton|hoodies|bags|bottles|kits|sets|diaries|pens|uniforms|caps|mugs|towels|diyas|mats)?\b/i,
+      /\b(\d{1,6})\s*(?:pcs|pieces|units|nos|qty|products?|items?|t-?shirts?|cotton|hoodies|bags|bottles|kits|sets|diaries|pens|uniforms|caps|mugs|towels|diyas|mats)?\b/i,
     );
     if (qtyMatch) {
       const n = Number(qtyMatch[1]);
@@ -609,6 +609,7 @@ export function extractFieldsHeuristically(
   }
 
   // Specific Product extraction (distinct from Category & Name; skip for pure UI clicks or language switches)
+  // In post-quote edit mode, never overwrite currentDraft.product with generic quantity/location filler (e.g. "i want 1000 products").
   const isSimpleUiOrLangTurn = Boolean(
     explicitLanguage ||
       draftPatch?.deliveryTimeline ||
@@ -618,10 +619,26 @@ export function extractFieldsHeuristically(
       draftPatch?.email ||
       draftPatch?.phone,
   );
-  if ((!currentDraft.product || isCorrection) && !ambiguousBagRequest && !isSimpleUiOrLangTurn) {
+  const genericQtyOnlyPhrase = /\b\d+\s*(?:products?|items?|units?|pcs|pieces|nos|qty)\b/i.test(lower);
+  const explicitProductCue = Boolean(
+    patch.category ||
+      draftPatch?.product ||
+      (/\b(?:product|material|color|colour|size|gsm)\b/i.test(lower) && !genericQtyOnlyPhrase),
+  );
+  if (
+    (!currentDraft.product || (isCorrection && (!options?.forceEditMode || explicitProductCue))) &&
+    !ambiguousBagRequest &&
+    !isSimpleUiOrLangTurn
+  ) {
     const resolvedCat = patch.category || draftPatch?.category || currentDraft.category;
     if (resolvedCat) {
-      patch.product = extractProductPhrase(productSource, resolvedCat);
+      const candidateProduct = extractProductPhrase(productSource, resolvedCat);
+      if (
+        candidateProduct &&
+        !/^(?:products?|items?|units?|pcs|pieces|order|quote)$/i.test(candidateProduct.trim())
+      ) {
+        patch.product = candidateProduct;
+      }
     }
   }
 

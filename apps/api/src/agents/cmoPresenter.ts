@@ -98,7 +98,7 @@ ${JSON.stringify(params.draft, null, 2)}
 Generated Quote:
 ${JSON.stringify(params.quote, null, 2)}
 
-${params.followUpMessage ? `Customer's Latest Message: ${params.followUpMessage}` : "Present the initial CMO conversion pitch alongside the right-side Estimate Document."}`;
+${params.followUpMessage ? `Customer's Latest Message: ${params.followUpMessage}` : "Present the CMO conversion pitch above the Estimate Document shown below."}`;
 
   const { text, usedAi } = await generateTextWithFallback({
     systemInstruction: buildEstimateNarrationPrompt(lang),

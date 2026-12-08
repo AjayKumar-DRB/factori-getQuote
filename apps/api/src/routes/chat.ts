@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   ChatRequestSchema,
   LanguageSwitchRequestSchema,
+  MIN_ORDER_QUANTITY,
   QuoteDraftSchema,
   TRANSLATIONS,
   type ChatMessage,
@@ -20,6 +21,8 @@ import {
 import { generateQuoteFromDraft } from "../services/quoteEngine.js";
 import { presentQuoteAsCmo } from "../agents/cmoPresenter.js";
 import { localizeHistoryForLanguage } from "../services/translateMessages.js";
+import { generateStructuredJson } from "../lib/llm.js";
+import { buildSlotExtractorSystemPrompt } from "../agents/instructions.js";
 
 export const chatRouter = Router();
 
@@ -181,10 +184,11 @@ chatRouter.post("/", async (req, res) => {
         };
       }
     } else {
-      // Presenting / Post-quote turn: support corrections, recalculation, AND mid-session language switching
+      // Presenting / Post-quote turn: support natural-language requirement edits, recalculation, AND mid-session language switching
       const { patch: followUpPatch, explicitLanguage, invalidQuantity } =
         extractFieldsHeuristically(message, currentDraft, draftPatch, {
           allowUnlabelledName: false,
+          forceEditMode: true,
         });
       const mergedPatch: Partial<QuoteDraft> = { ...followUpPatch, ...draftPatch };
 
@@ -193,13 +197,64 @@ chatRouter.post("/", async (req, res) => {
         delete mergedPatch.name;
       }
 
+      const recalculationKeys: Array<keyof QuoteDraft> = [
+        "category",
+        "product",
+        "quantity",
+        "purposeOfProcurement",
+        "customizationType",
+        "state",
+        "city",
+        "deliveryTimeline",
+        "referenceUrl",
+      ];
+
+      let editInvalidQty = invalidQuantity;
+      const heuristicChanged = recalculationKeys.some(
+        (k) => mergedPatch[k] !== undefined && mergedPatch[k] !== currentDraft[k],
+      );
+
+      // If heuristics did not catch a subtle edit phrase (e.g. "navy blue hoodies"), check LLM slot extractor
+      if (!heuristicChanged && !explicitLanguage && editInvalidQty === undefined && !draftPatch) {
+        const { data: llmEdit, usedAi } = await generateStructuredJson<{
+          extracted: Partial<QuoteDraft>;
+          isCorrection?: boolean;
+        }>({
+          systemInstruction: buildSlotExtractorSystemPrompt(
+            currentDraft.preferredLanguage || "English",
+          ),
+          userPrompt: `Current Draft JSON:\n${JSON.stringify(currentDraft, null, 2)}\n\nLatest Customer Message:\n${message}`,
+          fallback: () => ({ extracted: {}, isCorrection: false }),
+        });
+
+        if (usedAi && llmEdit?.extracted) {
+          for (const key of recalculationKeys) {
+            const val = llmEdit.extracted[key];
+            if (val === undefined || val === null || val === "") continue;
+            if (key === "quantity") {
+              const num = Number(val);
+              if (Number.isNaN(num)) continue;
+              if (num < MIN_ORDER_QUANTITY) {
+                editInvalidQty = num;
+                continue;
+              }
+              if (num !== currentDraft.quantity) mergedPatch.quantity = num;
+              continue;
+            }
+            if (val !== currentDraft[key]) {
+              (mergedPatch as Record<string, unknown>)[key] = val;
+            }
+          }
+        }
+      }
+
       const activeLang = mergedPatch.preferredLanguage || currentDraft.preferredLanguage || "English";
       if (activeLang !== previousLang || explicitLanguage) {
         currentDraft = { ...currentDraft, preferredLanguage: activeLang };
         nextHistory = await localizeHistoryForLanguage(nextHistory, activeLang);
       }
 
-      if (invalidQuantity !== undefined && !draftPatch?.quantity) {
+      if (editInvalidQty !== undefined && !draftPatch?.quantity) {
         const tLang = TRANSLATIONS[activeLang];
         replyMsg = {
           id: randomUUID(),
@@ -217,19 +272,10 @@ chatRouter.post("/", async (req, res) => {
           },
         };
       } else {
-        const recalculationKeys = [
-          "category",
-          "product",
-          "quantity",
-          "customizationType",
-          "state",
-          "city",
-          "deliveryTimeline",
-          "referenceUrl",
-        ];
         const needsRecalc =
-          recalculationKeys.some((k) => (mergedPatch as Record<string, unknown>)[k] !== undefined) ||
-          !currentQuote;
+          recalculationKeys.some(
+            (k) => mergedPatch[k] !== undefined && mergedPatch[k] !== currentDraft[k],
+          ) || !currentQuote;
 
         if (needsRecalc) {
           currentDraft = { ...currentDraft, ...mergedPatch };
